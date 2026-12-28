@@ -146,3 +146,40 @@ test("Home Assistant can read the score with its token only", async () => {
   assert.deepEqual([s.leader, s.score_b, s.player_a], ["Ann", 12, "Ken"]);
   await assert.rejects(as(null, "ha_scoreboard", { p_token: randomUUID() }), /BAD_TOKEN/);
 });
+
+test("a week can end early, once, and the next one is never tiny", async () => {
+  await assert.rejects(as(ken, "end_week_early", { p_week: 1 }), /EMPTY_WEEK/);
+  await as(ken, "add_prize", { p_text: "Only one" });
+  await log(ken, 10); await log(ann, 30);
+  await Promise.all([as(ken, "end_week_early", { p_week: 1 }), as(ann, "end_week_early", { p_week: 1 })]);
+  const s = await as(ken, "get_state");
+  assert.equal(s.history.length, 1);
+  assert.deepEqual([s.history[0].winner, s.history[0].prize, s.week.number, s.chores.length], ["B", "Only one", 2, 0]);
+  const days = (new Date(s.week.ends_at) - Date.now()) / 86400_000;
+  assert.ok(days > 3 && days <= 10.1, String(days));
+});
+
+test("clearing history keeps this week, the prizes and other people's data", async () => {
+  await as(ken, "add_prize", { p_text: "Keep me" });
+  await log(ken, 10); await endWeek(); await log(ann, 7);
+  await assert.rejects(as(randomUUID(), "clear_history"), /NOT_IN_HOUSEHOLD/);
+  await as(ann, "clear_history");
+  const s = await as(ken, "get_state");
+  assert.deepEqual([s.history.length, s.week.number, s.chores.length, s.prizes.length], [0, 2, 1, 1]);
+});
+
+test("a phone hears about its partner's chores only, and once", async () => {
+  const token = (await as(ken, "get_state")).alert_token;
+  await log(ann, 9);
+  const first = await as(null, "partner_alerts", { p_token: token });
+  assert.deepEqual(first.alerts, [], "the first check only sets the starting point");
+  await log(ann, 40); await log(ken, 5);
+  const next = await as(null, "partner_alerts", { p_token: token, p_after: first.now });
+  assert.deepEqual(next.alerts.map((a) => [a.title, a.body]), [["Ann logged a chore", "Mop, 40 points"]]);
+  assert.deepEqual((await as(null, "partner_alerts", { p_token: token, p_after: next.now })).alerts, []);
+  await as(ann, "end_week_early", { p_week: 1 });
+  assert.equal((await as(null, "partner_alerts", { p_token: token, p_after: next.now })).alerts[0].title, "Week 1 is over");
+  const { household } = await as(ken, "get_state");
+  await as(randomUUID(), "join_household", { p_code: household.join_code, p_name: "", p_seat: "A" });
+  await assert.rejects(as(null, "partner_alerts", { p_token: token }), /BAD_TOKEN/);
+});

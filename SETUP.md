@@ -42,4 +42,5 @@ Then open [Build and release](https://github.com/kldog7/Chore-Duel/actions/workf
 - **Quiet spells:** Supabase pauses free projects after about a week with little activity. It emails you first, and you can restore the project from its dashboard.
 - **Don't delete the Supabase project.** It holds your history and the key that lets new versions install over old ones.
 - **AI limit:** the server stops at 60 scorings a day, and Google's free tier has its own limits. You can always enter points yourself.
-- **Using Claude instead:** leave out `GEMINI_API_KEY` and add a secret named `ANTHROPIC_API_KEY`. That's paid per use. If both exist, Gemini is used.
+- **Using Claude instead:** add a secret named `ANTHROPIC_API_KEY` and run the workflow again. That's paid per use. If both keys exist, Claude scores and Gemini covers when Claude can't. Deleting a key and running the workflow again turns that one off.
+- **Alerts:** your phone checks for your partner's chores about every 15 minutes while the app is closed. Android can stretch that when the phone is idle or saving battery.

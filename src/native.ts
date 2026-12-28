@@ -1,8 +1,8 @@
 import { App } from "@capacitor/app";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { Share } from "@capacitor/share";
-import type { State } from "./api";
+import { serverKey, serverUrl, type State } from "./api";
 
 export const isNative = Capacitor.isNativePlatform();
 
@@ -42,4 +42,17 @@ export async function scheduleReminders(state: State) {
         .map(({ at, ...n }) => ({ ...n, schedule: { at: new Date(at), allowWhileIdle: true } })),
     });
   } catch (e) { console.warn("Reminders unavailable", e); }
+}
+
+interface PartnerAlerts {
+  configure(options: { url: string; key: string; token: string; seenUntil: string }): Promise<void>;
+}
+const PartnerAlerts = registerPlugin<PartnerAlerts>("PartnerAlerts");
+
+/** Keeps the background check pointed at this player, and past anything already on screen. */
+export async function syncPartnerAlerts(state: State) {
+  if (!isNative) return;
+  try {
+    await PartnerAlerts.configure({ url: serverUrl, key: serverKey, token: state.alert_token, seenUntil: state.now });
+  } catch (e) { console.warn("Partner alerts unavailable", e); }
 }

@@ -20,6 +20,10 @@ echo "AI referee"
 printf 'GEMINI_API_KEY=%s\nANTHROPIC_API_KEY=%s\n' "${GEMINI_API_KEY:-}" "${ANTHROPIC_API_KEY:-}" | grep '=.' > "$RUNNER_TEMP/function.env" \
   || { echo "::error::Add GEMINI_API_KEY as a repository secret."; exit 1; }
 supabase secrets set --remote="$SUPABASE_PROJECT_REF" --env-file "$RUNNER_TEMP/function.env" --yes
+# A key removed from GitHub should stop being used, and stop costing money, here too.
+for name in GEMINI_API_KEY ANTHROPIC_API_KEY; do
+  [[ -n ${!name:-} ]] || supabase secrets unset "$name" --remote="$SUPABASE_PROJECT_REF" --yes || true
+done
 supabase functions deploy score --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
 echo "App address"

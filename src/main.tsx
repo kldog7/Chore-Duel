@@ -2,7 +2,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { configured, rpc, signIn, type State } from "./api";
 import { Crowning, Duel } from "./duel";
-import { onBack, onResume, scheduleReminders } from "./native";
+import { onBack, onResume, scheduleReminders, syncPartnerAlerts } from "./native";
 import { History, Prizes, Settings } from "./pages";
 import { Setup } from "./setup";
 import "@fontsource-variable/outfit";
@@ -29,7 +29,7 @@ function Main() {
       const next = await rpc<State | null>("get_state");
       if (id !== latest.current) return;
       setState(next); setError("");
-      if (next) scheduleReminders(next);
+      if (next) { scheduleReminders(next); syncPartnerAlerts(next); }
     } catch (e) { if (id === latest.current) setError((e as Error).message); }
   }, []);
 

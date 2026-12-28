@@ -1,0 +1,84 @@
+name: Check on Android
+
+# Push to a branch named check/anything to try a change without touching the live server.
+on:
+  push:
+    branches: ["check/**"]
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services: &db
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+      VITE_SUPABASE_URL: http://localhost:54321
+      VITE_SUPABASE_KEY: test
+      KEYSTORE_FILE: /tmp/check.jks
+      KEYSTORE_PASSWORD: check-only
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci && npm test
+      - name: Build the release app, opened up for testing
+        run: |
+          keytool -genkeypair -keystore $KEYSTORE_FILE -storetype PKCS12 -alias choreduel -keyalg RSA -validity 9 -dname CN=check -storepass $KEYSTORE_PASSWORD
+          jq '.android.webContentsDebuggingEnabled = true' capacitor.config.json > c && mv c capacitor.config.json
+          sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          npm run android && cd android && ./gradlew --no-daemon assembleRelease
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: { APK: android/app/build/outputs/apk/release/app-release.apk }
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          script: node tests/android-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: shots, path: shots }
+
+  referee:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services: *db
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+      SUPABASE_URL: http://localhost:54321
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      DENO_NO_PACKAGE_JSON: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Ask the real AI
+        if: env.GEMINI_API_KEY || env.ANTHROPIC_API_KEY
+        run: |
+          node tests/local-server.mjs & npx --yes deno@2.9.10 run -A --node-modules-dir=none supabase/functions/score/index.ts &
+          sleep 25
+          token=$(curl -s -XPOST localhost:54321/auth/v1/signup -d '{}' | jq -r .access_token)
+          curl -s -XPOST localhost:54321/rest/v1/rpc/create_household -H "Authorization: Bearer $token" \
+            -d '{"p_name":"Test","p_tz":"Australia/Adelaide","p_reset_dow":0,"p_reset_time":"20:00"}'
+          fail=0
+          while read -r text; do
+            echo "> $text"
+            jq -n --arg t "$text" '{text: $t}' | curl -s -XPOST localhost:8000 -H "Authorization: Bearer $token" -d @- | tee out | jq -c '.chores[]? // .'
+            jq -e '.chores | length > 0' out > /dev/null || fail=1
+          done <<'TEXT'
+          spent the day building this app and the budget app
+          did the dishes, took the bins out and mowed the lawn
+          sorted out the car rego and rang the plumber
+          TEXT
+          exit $fail

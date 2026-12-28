@@ -36,6 +36,7 @@ export function Duel({ state, refresh, goTo }: { state: State; refresh: Refresh;
   const [text, setText] = useState("");
   const [drafts, setDrafts] = useState<{ items: Draft[]; scoring: string | null } | null>(null);
   const [open, setOpen] = useState<Chore | null>(null);
+  const [ending, setEnding] = useState(false);
   const ai = useAction();
   const a = total(chores, "A"), b = total(chores, "B");
   const lead = Math.abs(a - b);
@@ -96,6 +97,10 @@ export function Duel({ state, refresh, goTo }: { state: State; refresh: Refresh;
         </button></li>)}</ul>
       </section>)}
 
+      {chores.length > 0 && <button class="quiet" onClick={() => setEnding(true)}>End the week early</button>}
+
+      {ending && <EndSheet state={state} a={a} b={b} onClose={() => setEnding(false)}
+        onEnded={async () => { setEnding(false); await refresh(); }} />}
       {drafts && <DraftSheet {...drafts} onClose={() => setDrafts(null)}
         onSaved={async () => { setDrafts(null); setText(""); await refresh(); }} />}
       {open && <ChoreSheet chore={open} state={state} onClose={() => setOpen(null)}
@@ -195,6 +200,24 @@ function ChoreSheet({ chore: c, state, onClose, onSaved }:
       <button class="secondary" disabled={busy} onClick={() => act("challenge_chore", { p_points: offer })}>Challenge at {offer}</button>
     </>}
   </Sheet>;
+}
+
+function EndSheet({ state, a, b, onClose, onEnded }:
+  { state: State; a: number; b: number; onClose: () => void; onEnded: () => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  const { names, week } = state;
+  const [number] = useState(week.number);
+  return (
+    <Sheet title="End the week early?" onClose={onClose}>
+      <p class="lead">{a === b ? "It's a tie right now, so nobody wins and the prize rolls over."
+        : `${names[a > b ? "A" : "B"]} wins ${Math.max(a, b)} to ${Math.min(a, b)} and takes the prize.`}</p>
+      <p class="hint">Scores go back to zero for both of you and a new week starts. This can't be undone.</p>
+      <ErrorNote text={error} />
+      <button class="primary" disabled={busy} onClick={() => run(async () => { await rpc("end_week_early", { p_week: number }); await onEnded(); })}>
+        {busy ? "Ending…" : "End week and crown the winner"}</button>
+      <button class="quiet" onClick={onClose}>Keep playing</button>
+    </Sheet>
+  );
 }
 
 export function Crowning({ week, state, onClose }: { week: PastWeek; state: State; onClose: () => void }) {

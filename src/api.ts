@@ -15,8 +15,8 @@ export const CATEGORIES = {
   LAUNDRY: ["Laundry", "🧺"],
   PETS: ["Pets", "🐾"],
   YARD: ["Yard", "🌿"],
-  MAINTENANCE: ["Fixing", "🔧"],
-  ERRANDS: ["Errands", "🛍️"],
+  MAINTENANCE: ["Projects", "🔧"],
+  ERRANDS: ["Errands & admin", "🛍️"],
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
@@ -33,6 +33,8 @@ export interface PastWeek {
 }
 export interface State {
   me: Slot;
+  now: string;
+  alert_token: string;
   household: { join_code: string; ha_token: string; tz: string; reset_dow: number; reset_time: string };
   names: { A: string; B?: string };
   week: { number: number; starts_at: string; ends_at: string; sealed: boolean };
@@ -51,6 +53,7 @@ const MESSAGES: Record<string, string> = {
   CHORE_LOCKED: "That chore can't be changed any more. Its week may have finished.",
   CHALLENGED: "This score has already been challenged once.",
   CHALLENGE_TOO_HIGH: "Suggest fewer points than the current score.",
+  EMPTY_WEEK: "Nobody has logged anything this week, so there's nothing to win yet.",
   TOO_MANY_PRIZES: "The prize pool is full. Remove one first.",
   BAD_INPUT: "Describe your chores in 2 to 500 characters.",
   AI_LIMIT: "You've used today's AI scoring. You can still enter points yourself.",
@@ -58,7 +61,7 @@ const MESSAGES: Record<string, string> = {
   AI_KEY_REJECTED: "The AI key was rejected. You can still enter points yourself.",
   AI_BUSY: "The free AI allowance is used up for now. Try later, or enter points yourself.",
   AI_FAILED: "The AI couldn't score that. Try again, or enter points yourself.",
-  NO_CHORES: "No chore found in that. Say what you did, like \"mopped the kitchen\".",
+  NO_CHORES: "The AI couldn't find anything to score in that. Reword it, or enter points yourself.",
 };
 const friendly = (raw: string) =>
   MESSAGES[raw] ?? "Couldn't reach the scoreboard. Check your connection and try again.";

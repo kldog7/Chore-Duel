@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { rpc, serverKey, serverUrl, type State } from "./api";
 import { share } from "./native";
-import { ErrorNote, ResetPicker, useAction } from "./ui";
+import { ErrorNote, ResetPicker, Sheet, useAction } from "./ui";
 
 type Props = { state: State; refresh: () => Promise<void> };
 const APK = "https://github.com/kldog7/Chore-Duel/releases/latest/download/chore-duel.apk";
@@ -40,6 +40,8 @@ export function Prizes({ state, refresh }: Props) {
 
 export function History({ state, refresh }: Props) {
   const { history, names } = state;
+  const [clearing, setClearing] = useState(false);
+  const owed = history.filter((w) => w.prize && !w.claimed).length;
   const { busy, error, run } = useAction();
   const wins = (s: string) => history.filter((w) => w.winner === s).length;
   let streak = 0;
@@ -64,7 +66,16 @@ export function History({ state, refresh }: Props) {
           {w.prize && <label class="check"><input type="checkbox" checked={w.claimed} disabled={busy}
             onChange={(e) => { const p_claimed = e.currentTarget.checked; run(async () => { await rpc("set_claimed", { p_week: w.id, p_claimed }); await refresh(); }); }} />Claimed</label>}
         </li>)}</ul>
+        <button class="quiet danger" onClick={() => setClearing(true)}>Clear history</button>
       </>}
+      {clearing && <Sheet title="Clear history?" onClose={() => setClearing(false)}>
+        <p class="lead">This deletes every finished week and the win tally, for both of you. This week's scores and your prizes stay.</p>
+        {owed > 0 && <p>{owed === 1 ? "One prize hasn't" : `${owed} prizes haven't`} been claimed yet.</p>}
+        <p class="hint">This can't be undone.</p>
+        <ErrorNote text={error} />
+        <button class="primary destroy" disabled={busy} onClick={() => run(async () => { await rpc("clear_history"); setClearing(false); await refresh(); })}>{busy ? "Clearing…" : "Clear history"}</button>
+        <button class="quiet" onClick={() => setClearing(false)}>Keep it</button>
+      </Sheet>}
     </>
   );
 }

@@ -1,5 +1,8 @@
 {
   "appId": "au.choreduel.app",
   "appName": "Chore Duel",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_alert", "iconColor": "#DE5B3B" }
+  }
 }
