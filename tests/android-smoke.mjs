@@ -57,9 +57,7 @@ try {
   await click("Start the duel");
   await until("the scoreboard", () => inApp(`document.body.innerText.includes("What did you get done, Kenny?")`));
   await sleep(2000); shot("1-app");
-  const front = () => adb("shell", "dumpsys", "activity", "activities").split("\n").filter((l) => /ResumedActivity/.test(l)).join("\n")
-    + adb("shell", "dumpsys", "window").split("\n").filter((l) => /mCurrentFocus|mDreamingLockscreen|isKeyguardShowing/.test(l)).join("\n");
-  console.log(front(), await inApp("document.visibilityState"));
+  assert.match(adb("shell", "dumpsys", "window").match(/mCurrentFocus=.*/)[0], new RegExp(APP), "something opened over the app");
 
   const partner = randomUUID();
   const { rows: [{ join_code }] } = await db.query("select join_code from duel.households");

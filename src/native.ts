@@ -6,18 +6,8 @@ import { serverKey, serverUrl, type State } from "./api";
 
 export const isNative = Capacitor.isNativePlatform();
 
-// Android's web view can report the page as hidden while the app is in front, so on a
-// phone this goes by the app's own state instead.
-let active = true;
-if (isNative) App.addListener("appStateChange", (s) => { active = s.isActive; });
-export const isActive = () => (isNative ? active : document.visibilityState === "visible");
-
 export function onResume(run: () => void) {
-  if (isNative) {
-    const listener = App.addListener("appStateChange", (s) => { if (s.isActive) run(); });
-    return () => { listener.then((l) => l.remove()); };
-  }
-  const listener = () => { if (isActive()) run(); };
+  const listener = () => { if (document.visibilityState === "visible") run(); };
   document.addEventListener("visibilitychange", listener);
   return () => document.removeEventListener("visibilitychange", listener);
 }
@@ -51,7 +41,8 @@ export async function scheduleReminders(state: State) {
         { id: 1, title: "Three hours left", body: "Last chance to log chores before the crown is handed out.", at: soon },
         { id: 2, title: "The duel is over", body: "Open Chore Duel to see who won and break the seal.", at: end + 60_000 },
       ].filter((n) => n.at > Date.now())
-        .map(({ at, ...n }) => ({ ...n, schedule: { at: new Date(at), allowWhileIdle: true } })),
+        // Exact alarms would send people to an Android settings screen every time the app opens.
+        .map(({ at, ...n }) => ({ ...n, isExactNotification: false, schedule: { at: new Date(at), allowWhileIdle: true } })),
     });
   } catch (e) { console.warn("Reminders unavailable", e); }
 }
