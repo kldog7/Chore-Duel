@@ -8,6 +8,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { call, freshDatabase, serve } from "./local-server.mjs";
 
 const APP = "au.choreduel.app";
+const runs = [];
+const jobs = () => adb("shell", "dumpsys", "jobscheduler").split("\n").filter((l) => /^\s*JOB /.test(l) && l.includes(`${APP}/`)).join("\n");
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1e8 });
 const shot = (name) => writeFileSync(`shots/${name}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1e8 }));
 async function until(what, check, tries = 40) {
@@ -65,8 +67,9 @@ try {
   adb("shell", "settings", "put", "global", "auto_time", "0");
   adb("shell", "date", `@${later}`);
   const seen = await until("the notification", () => {
-    for (const [, id] of adb("shell", "dumpsys", "jobscheduler").matchAll(/JOB #u0a\d+\/(\d+):[^\n]*au\.choreduel\.app/g)) {
-      try { adb("shell", "cmd", "jobscheduler", "run", "-f", APP, id); } catch { /* already gone */ }
+    for (const [, space, id] of jobs().matchAll(/JOB (?:(\S+?):)?#?@?(?:\S+:)?#?u0a\d+\/(\d+)/g)) {
+      const args = ["shell", "cmd", "jobscheduler", "run", "-f", ...(space ? ["-n", space.replace(/^@|@$/g, "")] : []), APP, id];
+      try { runs.push(args.slice(3).join(" ") + ": " + adb(...args).trim()); } catch (e) { runs.push(String(e.stderr || e.message).trim()); }
     }
     const text = adb("shell", "dumpsys", "notification", "--noredact");
     return text.includes("Agnieszka logged a chore") && text;
@@ -76,8 +79,9 @@ try {
   console.log("The notification arrived");
 } catch (e) {
   shot("failed");
+  console.log("Jobs:\n" + jobs() + "\nForced:\n" + runs.slice(-4).join("\n"));
   console.log("Crashes:", adb("logcat", "-b", "crash", "-d"));
-  console.log(adb("logcat", "-d").split("\n").filter((l) => /Capacitor|partner-alerts/.test(l)).slice(-60).join("\n"));
+  console.log(adb("logcat", "-d").split("\n").filter((l) => /Capacitor|partner-alerts|PartnerAlerts|WM-WorkerWrapper.*choreduel/.test(l)).slice(-60).join("\n"));
   throw e;
 } finally {
   server.close(); server.closeAllConnections(); await db.end();
