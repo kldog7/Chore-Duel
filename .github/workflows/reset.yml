@@ -1,0 +1,31 @@
+name: Reset household
+
+# Deletes the household with its players, scores, prizes and history, so a new one can be started.
+# The app, server setup and signing key are not touched.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DELETE to wipe everything. This can't be undone.
+        required: true
+
+jobs:
+  reset:
+    if: inputs.confirm == 'DELETE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Delete the household
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          sql() {
+            curl --fail-with-body -sS "https://api.supabase.com/v1/projects/$REF/database/query" \
+              -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$(jq -n --arg q "$1" '{query: $q}')"
+          }
+          sql "delete from duel.households" > /dev/null
+          left=$(sql "select (select count(*) from duel.households) + (select count(*) from duel.members) + (select count(*) from duel.weeks) + (select count(*) from duel.chores) + (select count(*) from duel.prizes) as n" | jq -r '.[0].n')
+          echo "Rows left: $left"
+          [[ $left == 0 ]]
