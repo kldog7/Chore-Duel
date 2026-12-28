@@ -33,7 +33,9 @@ mkdirSync("shots", { recursive: true });
 const db = await freshDatabase(process.env.DATABASE_URL);
 const server = await serve(db, 54321);
 try {
-  adb("root"); adb("wait-for-device");
+  adb("root");  // restarts the connection, which takes a moment to settle
+  await until("the emulator", () => { try { return adb("shell", "id", "-u").trim() === "0"; } catch { return false; } });
+  await sleep(3000);
   adb("reverse", "tcp:54321", "tcp:54321");
   adb("install", "-r", process.env.APK);
   adb("shell", "pm", "grant", APP, "android.permission.POST_NOTIFICATIONS");
