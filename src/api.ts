@@ -64,7 +64,7 @@ const MESSAGES: Record<string, string> = {
   AI_LIMIT: "You've used today's AI scoring. You can still enter points yourself.",
   AI_NOT_SET_UP: "AI scoring isn't set up yet. You can still enter points yourself.",
   AI_KEY_REJECTED: "The AI key was rejected. You can still enter points yourself.",
-  AI_BUSY: "The free AI allowance is used up for now. Try later, or enter points yourself.",
+  AI_BUSY: "The free AI is busy right now. Try again in a minute, or enter points yourself.",
   AI_FAILED: "The AI couldn't score that. Try again, or enter points yourself.",
   NO_CHORES: "The AI couldn't find anything to score in that. Reword it, or enter points yourself.",
 };

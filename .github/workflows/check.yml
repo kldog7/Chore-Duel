@@ -38,7 +38,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        env: { APK: android/app/build/outputs/apk/release/app-release.apk }
+        env: { LOG: 1, APK: android/app/build/outputs/apk/release/app-release.apk }
         with:
           api-level: 35
           target: google_apis

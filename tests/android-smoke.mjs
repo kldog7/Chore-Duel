@@ -9,6 +9,7 @@ import { call, freshDatabase, serve } from "./local-server.mjs";
 
 const APP = "au.choreduel.app";
 const runs = [];
+let look;
 const jobs = () => adb("shell", "dumpsys", "jobscheduler").split("\n").filter((l) => /^\s*JOB /.test(l) && l.includes(`${APP}/`)).join("\n");
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1e8 });
 const shot = (name) => writeFileSync(`shots/${name}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1e8 }));
@@ -44,6 +45,7 @@ try {
   adb("forward", "tcp:9222", `localabstract:${socket}`);
   const page = await until("the page", async () => (await (await fetch("http://localhost:9222/json")).json()).find((t) => t.type === "page"));
   const inApp = await connect(page.webSocketDebuggerUrl);
+  look = inApp;
   const click = (text) => until(`"${text}"`, () => inApp(`(() => {
     const b = [...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)});
     b?.click(); return Boolean(b); })()`));
@@ -88,6 +90,7 @@ try {
   console.log("The notification arrived");
 } catch (e) {
   shot("failed");
+  if (look) console.log("App:", await Promise.race([look(`JSON.stringify([document.visibilityState, document.hasFocus(), navigator.onLine, performance.now(), document.body.innerText.slice(0, 600)])`), sleep(4000)]));
   console.log("Jobs:\n" + jobs() + "\nForced:\n" + runs.slice(-4).join("\n"));
   console.log("Crashes:", adb("logcat", "-b", "crash", "-d"));
   console.log(adb("logcat", "-d").split("\n").filter((l) => /Capacitor|partner-alerts|PartnerAlerts|WM-WorkerWrapper.*choreduel/.test(l)).slice(-60).join("\n"));

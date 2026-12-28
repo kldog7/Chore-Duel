@@ -58,6 +58,7 @@ function pretendReferee(text) {
 export function serve(db, port) {
   const server = http.createServer(async (req, res) => {
     const send = (status, body) => {
+      if (process.env.LOG) console.log(new Date().toISOString().slice(11, 19), req.method, req.url, status);
       res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*" });
       res.end(body === undefined ? "" : JSON.stringify(body));
     };

@@ -49,11 +49,12 @@ Rules:
 - Return an empty list only when the text describes no activity at all, such as random letters.
 - Use Australian English.`;
 
-// Tried in order. Both are on Google's free tier, each with its own daily allowance.
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+// Tried in order. All are on Google's free tier, each with its own daily allowance. The free
+// tier is often overloaded for a moment, so the first one gets a second go at the end.
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 
 async function askGemini(apiKey: string, prompt: string, schema: Result) {
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 25_000 } });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 20_000 } });
   for (const [i, model] of GEMINI_MODELS.entries()) {
     try {
       const res = await ai.models.generateContent({
@@ -70,7 +71,8 @@ async function askGemini(apiKey: string, prompt: string, schema: Result) {
       const status = e instanceof ApiError ? e.status : 0;
       if ([400, 401, 403].includes(status) && /api.?key|permission/i.test(String(e))) throw new ScoreError(503, "AI_KEY_REJECTED");
       console.error(model, e);
-      if (i === GEMINI_MODELS.length - 1) throw status === 429 ? new ScoreError(429, "AI_BUSY") : e;
+      if (i === GEMINI_MODELS.length - 1) throw [429, 503].includes(status) ? new ScoreError(429, "AI_BUSY") : e;
+      await new Promise((done) => setTimeout(done, 1000));
     }
   }
   throw new Error("No model configured");
