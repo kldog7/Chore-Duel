@@ -55,7 +55,8 @@ const MESSAGES: Record<string, string> = {
   BAD_INPUT: "Describe your chores in 2 to 500 characters.",
   AI_LIMIT: "You've used today's AI scoring. You can still enter points yourself.",
   AI_NOT_SET_UP: "AI scoring isn't set up yet. You can still enter points yourself.",
-  AI_KEY_REJECTED: "The Claude API key was rejected. You can still enter points yourself.",
+  AI_KEY_REJECTED: "The AI key was rejected. You can still enter points yourself.",
+  AI_BUSY: "The free AI allowance is used up for now. Try later, or enter points yourself.",
   AI_FAILED: "The AI couldn't score that. Try again, or enter points yourself.",
   NO_CHORES: "No chore found in that. Say what you did, like \"mopped the kitchen\".",
 };

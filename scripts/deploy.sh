@@ -2,7 +2,7 @@
 # Sets up or updates the Supabase project, then hands the app's address and the
 # signing key to the next build steps. Safe to run again at any time.
 set -euo pipefail
-: "${SUPABASE_ACCESS_TOKEN:?}" "${SUPABASE_PROJECT_REF:?}" "${ANTHROPIC_API_KEY:?}" "${GITHUB_ENV:?}" "${RUNNER_TEMP:?}"
+: "${SUPABASE_ACCESS_TOKEN:?}" "${SUPABASE_PROJECT_REF:?}" "${GITHUB_ENV:?}" "${RUNNER_TEMP:?}"
 [[ $SUPABASE_PROJECT_REF =~ ^[a-z0-9]{20}$ ]] || { echo "::error::SUPABASE_PROJECT_REF should be the 20 letter project ID, not a web address."; exit 1; }
 
 api() { # method, path, [json body]
@@ -17,7 +17,8 @@ supabase db push --remote="$SUPABASE_PROJECT_REF" --yes
 echo "Sign-in"
 api PATCH config/auth '{"external_anonymous_users_enabled": true}' > /dev/null
 echo "AI referee"
-printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" > "$RUNNER_TEMP/function.env"
+printf 'GEMINI_API_KEY=%s\nANTHROPIC_API_KEY=%s\n' "${GEMINI_API_KEY:-}" "${ANTHROPIC_API_KEY:-}" | grep '=.' > "$RUNNER_TEMP/function.env" \
+  || { echo "::error::Add GEMINI_API_KEY as a repository secret."; exit 1; }
 supabase secrets set --remote="$SUPABASE_PROJECT_REF" --env-file "$RUNNER_TEMP/function.env" --yes
 supabase functions deploy score --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 

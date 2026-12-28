@@ -10,10 +10,12 @@ You do this once, on a computer. You'll collect three values and paste them into
 
 A full access token can change every project in that Supabase account. If you use Supabase for anything else, make a separate account for this.
 
-## 2. Claude (scores the chores, paid per use)
+## 2. Gemini (scores the chores, free)
 
-1. Sign in at [platform.claude.com](https://platform.claude.com) and add a small amount of credit. This is separate from a Claude subscription.
-2. Create an API key and copy it. Setting a low monthly spend limit is a good idea.
+1. Sign in at [Google AI Studio](https://aistudio.google.com/apikey) with a Google account.
+2. Create an API key and copy it. Leave billing off, so it can never charge you.
+
+On the free tier, Google can use what you type to improve its products, so keep private details out of chore descriptions.
 
 ## 3. GitHub
 
@@ -23,7 +25,7 @@ Open this repo's [Actions secrets](https://github.com/kldog7/Chore-Duel/settings
 |---|---|
 | `SUPABASE_PROJECT_REF` | the Project ID |
 | `SUPABASE_ACCESS_TOKEN` | the access token |
-| `ANTHROPIC_API_KEY` | the Claude API key |
+| `GEMINI_API_KEY` | the Gemini API key |
 
 Then open [Build and release](https://github.com/kldog7/Chore-Duel/actions/workflows/release.yml), press **Run workflow**, and wait for the green tick.
 
@@ -39,5 +41,5 @@ Then open [Build and release](https://github.com/kldog7/Chore-Duel/actions/workf
 - **New phone or reinstall:** tap **Join with a code**, enter your household code, then pick your name.
 - **Quiet spells:** Supabase pauses free projects after about a week with little activity. It emails you first, and you can restore the project from its dashboard.
 - **Don't delete the Supabase project.** It holds your history and the key that lets new versions install over old ones.
-- **AI limit:** the server stops at 60 scorings a day. You can always enter points yourself.
-- **AI model:** scoring uses Claude Haiku 5.5, which costs a small fraction of a cent each time. To try another, add an Edge Function secret named `AI_MODEL` in Supabase with that Claude model's ID.
+- **AI limit:** the server stops at 60 scorings a day, and Google's free tier has its own limits. You can always enter points yourself.
+- **Using Claude instead:** leave out `GEMINI_API_KEY` and add a secret named `ANTHROPIC_API_KEY`. That's paid per use. If both exist, Gemini is used.

@@ -1,6 +1,6 @@
 # Chore Duel
 
-A weekly chore contest for two. Type what you did, Claude scores it, and on the day you choose the winner breaks the seal on a random prize.
+A weekly chore contest for two. Type what you did, AI scores it, and on the day you choose the winner breaks the seal on a random prize.
 
 **Install:** open the [latest release](https://github.com/kldog7/Chore-Duel/releases/latest) on your Android phone and tap `chore-duel.apk`.
 **First time only:** follow [SETUP.md](SETUP.md).
@@ -18,7 +18,7 @@ A weekly chore contest for two. Type what you did, Claude scores it, and on the 
 |---|---|
 | App (Preact, packaged for Android with Capacitor) | `src/`, `android/` |
 | Database and every game rule | `supabase/migrations/` |
-| AI scoring, which keeps the Claude key off the phones | `supabase/functions/score/` |
+| AI scoring, which keeps the AI key off the phones | `supabase/functions/score/` |
 | Tests, server setup and APK release | `.github/workflows/release.yml`, `scripts/deploy.sh` |
 
 Every push to `main` runs the tests, updates the server and publishes a new APK.

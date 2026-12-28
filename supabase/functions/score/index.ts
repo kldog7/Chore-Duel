@@ -1,5 +1,6 @@
 // Turns "did the dishes, bins and mowed" into separately scored chores.
 // The database decides whether the caller may spend AI credit, using their own token.
+import { ApiError, GoogleGenAI } from "npm:@google/genai@3.12.0";
 import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
 import { zodOutputFormat } from "npm:@anthropic-ai/sdk@1.25.0/helpers/zod";
 import { z } from "npm:zod@4.6.7";
@@ -13,8 +14,8 @@ const Result = z.object({
   chores: z.array(z.object({
     title: z.string().describe("Clean 2 to 5 word title"),
     category: z.enum(["CLEANING", "KITCHEN", "LAUNDRY", "PETS", "YARD", "MAINTENANCE", "ERRANDS"]),
-    minutes: z.number().int().describe("Stated or realistic duration, 1 to 600"),
-    points: z.number().int().describe("Effort score, 1 to 100"),
+    minutes: z.number().describe("Stated or realistic duration, 1 to 600"),
+    points: z.number().describe("Effort score, 1 to 100"),
     reason: z.string().describe("One witty sentence, at most 18 words, on why it earned that score"),
   })),
 });
@@ -38,6 +39,53 @@ Rules:
 - If it describes no chore at all, return an empty list.
 - Use Australian English.`;
 
+// Tried in order. Both are on Google's free tier, each with its own daily allowance.
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+
+async function askGemini(apiKey: string, prompt: string) {
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 25_000 } });
+  const chosen = Deno.env.get("AI_MODEL");
+  const models = chosen ? [chosen] : GEMINI_MODELS;
+  for (const [i, model] of models.entries()) {
+    try {
+      const res = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          systemInstruction: RUBRIC,
+          responseMimeType: "application/json",
+          responseJsonSchema: z.toJSONSchema(Result),
+        },
+      });
+      return Result.parse(JSON.parse(res.text ?? ""));
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      if ([400, 401, 403].includes(status) && /api.?key|permission/i.test(String(e))) throw new ScoreError(503, "AI_KEY_REJECTED");
+      console.error(model, e);
+      if (i === models.length - 1) throw status === 429 ? new ScoreError(429, "AI_BUSY") : e;
+    }
+  }
+  throw new Error("No model configured");
+}
+
+async function askClaude(prompt: string) {
+  const client = new Anthropic({ timeout: 40_000, maxRetries: 1 });
+  try {
+    const message = await client.messages.parse({
+      model: Deno.env.get("AI_MODEL") || "claude-haiku-5-5",
+      max_tokens: 16000,
+      system: RUBRIC,
+      output_config: { effort: "low", format: zodOutputFormat(Result) },
+      messages: [{ role: "user", content: prompt }],
+    });
+    if (message.stop_reason !== "end_turn" || !message.parsed_output) throw new Error(`No usable output: ${message.stop_reason}`);
+    return message.parsed_output;
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new ScoreError(503, "AI_KEY_REJECTED");
+    throw e;
+  }
+}
+
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
@@ -58,33 +106,21 @@ export async function handler(req: Request): Promise<Response> {
     });
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
-    if (!res.ok) throw new RpcError(data?.message ?? "DATABASE_ERROR");
+    if (!res.ok) throw new ScoreError(400, data?.message ?? "DATABASE_ERROR");
     return data;
   };
 
   try {
     const { text } = await req.json();
-    if (!Deno.env.get("ANTHROPIC_API_KEY")) return reply(503, { error: "AI_NOT_SET_UP" });
+    const geminiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!geminiKey && !Deno.env.get("ANTHROPIC_API_KEY")) return reply(503, { error: "AI_NOT_SET_UP" });
     const scoring = await rpc("begin_scoring", { p_input: String(text ?? "") });
 
-    const client = new Anthropic({ timeout: 40_000, maxRetries: 1 });
-    const message = await client.messages.parse({
-      model: Deno.env.get("AI_MODEL") || "claude-haiku-5-5",
-      max_tokens: 16000,
-      system: RUBRIC,
-      output_config: { effort: "low", format: zodOutputFormat(Result) },
-      messages: [{
-        role: "user",
-        content: `Recent scores in this household:\n${JSON.stringify(scoring.recent)}\n\n` +
-          `Description of finished chores:\n${JSON.stringify(String(text))}`,
-      }],
-    });
-    if (message.stop_reason !== "end_turn" || !message.parsed_output) {
-      console.error("No usable output:", message.stop_reason);
-      return reply(502, { error: "AI_FAILED" });
-    }
+    const prompt = `Recent scores in this household:\n${JSON.stringify(scoring.recent)}\n\n` +
+      `Description of finished chores:\n${JSON.stringify(String(text))}`;
+    const result = geminiKey ? await askGemini(geminiKey, prompt) : await askClaude(prompt);
 
-    const chores = message.parsed_output.chores.slice(0, 12).map((c) => ({
+    const chores = result.chores.slice(0, 12).map((c) => ({
       title: c.title.trim().slice(0, 80) || "Chore",
       category: c.category,
       minutes: clamp(c.minutes, 600),
@@ -95,13 +131,14 @@ export async function handler(req: Request): Promise<Response> {
     await rpc("finish_scoring", { p_id: scoring.id, p_result: chores });
     return reply(200, { scoring_id: scoring.id, chores });
   } catch (e) {
-    if (e instanceof RpcError) return reply(400, { error: e.message });
-    if (e instanceof Anthropic.AuthenticationError) return reply(503, { error: "AI_KEY_REJECTED" });
+    if (e instanceof ScoreError) return reply(e.status, { error: e.message });
     console.error(e);
     return reply(502, { error: "AI_FAILED" });
   }
 }
 
-class RpcError extends Error {}
+class ScoreError extends Error {
+  constructor(public status: number, code: string) { super(code); }
+}
 
 Deno.serve(handler);
