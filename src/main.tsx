@@ -17,8 +17,11 @@ function Main() {
   const [state, setState] = useState<State | null | undefined>();
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("duel");
-  const [seen, setSeen] = useState(() => Number(localStorage.getItem(SEEN) ?? -1));
-  const markSeen = (n: number) => { localStorage.setItem(SEEN, String(n)); setSeen(n); };
+  // Kept per household, because a new household counts its weeks from 1 again.
+  const seenKey = `${SEEN}-${state?.household.join_code}`;
+  const seen = Number(localStorage.getItem(seenKey) ?? -1);
+  const [, redraw] = useState(0);
+  const markSeen = (n: number) => { localStorage.setItem(seenKey, String(n)); redraw((x) => x + 1); };
 
   // Only the newest request may update the screen, so a slow poll can't undo a save.
   const latest = useRef(0);
