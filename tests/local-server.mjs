@@ -71,8 +71,9 @@ export function serve(db, port) {
       if (path === "/auth/v1/signup") return send(200, session(randomUUID()));
       if (path === "/auth/v1/token") return send(200, session(body.refresh_token));
       if (path === "/functions/v1/score") {
-        const { id } = await call(db, user, "begin_scoring", { p_input: body.text });
-        const chores = pretendReferee(body.text);
+        const { id, categories } = await call(db, user, "begin_scoring", { p_input: body.text });
+        const chores = pretendReferee(body.text).map((c) => ({
+          ...c, custom_id: categories.find((k) => c.title.toLowerCase().includes(k.name.toLowerCase()))?.id ?? null }));
         await call(db, user, "finish_scoring", { p_id: id, p_result: chores });
         return send(200, { scoring_id: id, chores });
       }

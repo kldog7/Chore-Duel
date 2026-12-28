@@ -1,6 +1,6 @@
-import { useState } from "preact/hooks";
-import { rpc, serverKey, serverUrl, type State } from "./api";
-import { share } from "./native";
+import { useEffect, useState } from "preact/hooks";
+import { CATEGORIES, rpc, serverKey, serverUrl, type State } from "./api";
+import { alertStatus, allowAlerts, isNative, onResume, share, testAlert } from "./native";
 import { ErrorNote, ResetPicker, Sheet, useAction } from "./ui";
 
 type Props = { state: State; refresh: () => Promise<void> };
@@ -80,6 +80,61 @@ export function History({ state, refresh }: Props) {
   );
 }
 
+const EMOJI = ["💻", "👶", "🚗", "🛒", "📚", "💪", "🎨", "🛠️", "🌱", "🐶", "💰", "🏠"];
+
+function Categories({ state, refresh }: Props) {
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState(EMOJI[0]);
+  const { busy, error, run } = useAction();
+  return (
+    <section class="card">
+      <h2>Your categories</h2>
+      <p class="hint">Both of you can use these, and the AI picks them when they fit. The built-in ones ({Object.values(CATEGORIES).map(([label]) => label).join(", ")}) are always there.</p>
+      {state.categories.length > 0 && <ul class="plain">{state.categories.map((c) => <li key={c.id}>
+        <strong>{c.emoji} {c.name}</strong>
+        <button class="quiet" disabled={busy} aria-label={`Remove ${c.name}`}
+          onClick={() => run(async () => { await rpc("remove_category", { p_id: c.id }); await refresh(); })}>Remove</button>
+      </li>)}</ul>}
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        run(async () => { await rpc("add_category", { p_name: name, p_emoji: emoji }); setName(""); await refresh(); });
+      }}>
+        <div class="emoji-grid" role="group" aria-label="Icon">{EMOJI.map((e) =>
+          <button type="button" aria-pressed={e === emoji} onClick={() => setEmoji(e)}>{e}</button>)}</div>
+        <div class="inline">
+          <label>New category<input value={name} maxLength={24} placeholder="Coding" onInput={(e) => setName(e.currentTarget.value)} /></label>
+          <button class="primary" disabled={busy || !name.trim()}>Add</button>
+        </div>
+      </form>
+      <ErrorNote text={error} />
+    </section>
+  );
+}
+
+function Notifications() {
+  const [status, setStatus] = useState<{ allowed: boolean; checked: number } | null>(null);
+  const { busy, error, run } = useAction();
+  const load = () => alertStatus().then(setStatus, () => {});
+  useEffect(() => { load(); return onResume(load); }, []);
+  if (!status) return null;
+  return (
+    <section class="card">
+      <h2>Notifications</h2>
+      {status.allowed ? <>
+        <p>On for this phone. You'll hear about your partner's chores, not your own.</p>
+        <p class="hint">Quick while the app is open. When it's closed, this phone looks about every 15 minutes{status.checked
+          ? `, last at ${new Date(status.checked).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })}` : ""}.</p>
+        <ErrorNote text={error} />
+        <button class="secondary" disabled={busy} onClick={() => run(testAlert)}>Send a test alert</button>
+      </> : <>
+        <p>This phone is blocking notifications from Chore Duel.</p>
+        <ErrorNote text={error} />
+        <button class="primary" disabled={busy} onClick={() => run(async () => { await allowAlerts(); await load(); })}>Turn on notifications</button>
+      </>}
+    </section>
+  );
+}
+
 export function Settings({ state, refresh }: Props) {
   const { household: h, names, me } = state;
   const [name, setName] = useState(names[me]!);
@@ -121,6 +176,8 @@ export function Settings({ state, refresh }: Props) {
         <ErrorNote text={error} />
         <button class="primary" disabled={busy || !name.trim()}>{busy ? "Saving…" : saved ? "Saved" : "Save changes"}</button>
       </form>
+      {isNative && <Notifications />}
+      <Categories state={state} refresh={refresh} />
       <details class="card">
         <summary>Home Assistant scoreboard</summary>
         <p class="hint">Add this to configuration.yaml and restart. It can only read the score.</p>

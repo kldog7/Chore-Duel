@@ -31,7 +31,7 @@ import org.json.JSONObject;
 public class PartnerAlertsWorker extends Worker {
 
     static final String NAME = "partner-alerts";
-    private static final String CHANNEL = "partner";
+    private static final String CHANNEL = "partner-alerts";
 
     public PartnerAlertsWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -74,23 +74,22 @@ public class PartnerAlertsWorker extends Worker {
             if (status != 200) throw new IOException("HTTP " + status);
 
             JSONObject reply = new JSONObject(body);
-            show(reply.getJSONArray("alerts"));
-            prefs.edit().putString("since", reply.getString("now")).apply();
+            show(getApplicationContext(), reply.getJSONArray("alerts"));
+            prefs.edit().putString("since", reply.getString("now")).putLong("checked", System.currentTimeMillis()).apply();
         } catch (IOException | JSONException e) {
             Log.w(NAME, "Check failed, will look again next time", e);
         }
         return Result.success();
     }
 
-    private void show(JSONArray alerts) throws JSONException {
-        Context context = getApplicationContext();
+    static void show(Context context, JSONArray alerts) throws JSONException {
         if (Build.VERSION.SDK_INT >= 33
             && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             return;
         }
         NotificationManagerCompat manager = NotificationManagerCompat.from(context);
         manager.createNotificationChannel(
-            new NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            new NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
                 .setName("Partner's chores")
                 .build()
         );
@@ -108,6 +107,8 @@ public class PartnerAlertsWorker extends Worker {
                 .setContentText(alert.getString("body"))
                 .setContentIntent(open)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true) // the open app and the background check can both report one chore
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build());
         }
     }

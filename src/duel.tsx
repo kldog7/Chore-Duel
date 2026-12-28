@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { CATEGORIES, rpc, score, type Category, type Chore, type Draft, type PastWeek, type Slot, type State } from "./api";
+import { CATEGORIES, rpc, score, type Category, type Chore, type CustomCategory, type Draft, type PastWeek, type Slot, type State } from "./api";
 import { Confetti, ErrorNote, Points, Sheet, useAction } from "./ui";
 
 type Refresh = () => Promise<void>;
@@ -91,7 +91,7 @@ export function Duel({ state, refresh, goTo }: { state: State; refresh: Refresh;
       {[...days].map(([day, list]) => <section>
         <h3>{day}</h3>
         <ul class="feed">{list.map((c) => <li><button onClick={() => setOpen(c)} class={c.slot.toLowerCase()}>
-          <span class="emoji" aria-hidden="true">{CATEGORIES[c.category][1]}</span>
+          <span class="emoji" aria-hidden="true">{c.custom?.emoji ?? CATEGORIES[c.category][1]}</span>
           <span class="what"><strong>{c.title}</strong><small>{names[c.slot]}, {c.minutes} min{badge(c)}</small></span>
           <b>{c.points}</b>
         </button></li>)}</ul>
@@ -101,7 +101,7 @@ export function Duel({ state, refresh, goTo }: { state: State; refresh: Refresh;
 
       {ending && <EndSheet state={state} a={a} b={b} onClose={() => setEnding(false)}
         onEnded={async () => { setEnding(false); await refresh(); }} />}
-      {drafts && <DraftSheet {...drafts} onClose={() => setDrafts(null)}
+      {drafts && <DraftSheet {...drafts} categories={state.categories} onClose={() => setDrafts(null)}
         onSaved={async () => { setDrafts(null); setText(""); await refresh(); }} />}
       {open && <ChoreSheet chore={open} state={state} onClose={() => setOpen(null)}
         onSaved={async () => { setOpen(null); await refresh(); }} />}
@@ -117,14 +117,19 @@ function badge(c: Chore) {
   return "";
 }
 
-function ChoreFields({ value, onChange, lockPoints }: { value: Draft; onChange: (d: Draft) => void; lockPoints?: boolean }) {
+function ChoreFields({ value, onChange, categories, lockPoints }:
+  { value: Draft; onChange: (d: Draft) => void; categories: CustomCategory[]; lockPoints?: boolean }) {
   const set = (patch: Partial<Draft>) => onChange({ ...value, ...patch });
   return (
     <>
       <label>Chore<input value={value.title} maxLength={80} onInput={(e) => set({ title: e.currentTarget.value })} /></label>
       <div class="pair">
-        <label>Type<select value={value.category} onChange={(e) => set({ category: e.currentTarget.value as Category })}>
-          {Object.entries(CATEGORIES).map(([k, [label]]) => <option value={k}>{label}</option>)}</select></label>
+        <label>Category<select value={value.custom_id ?? value.category} onChange={(e) => {
+          const picked = e.currentTarget.value;
+          set(picked in CATEGORIES ? { category: picked as Category, custom_id: null } : { category: "ERRANDS", custom_id: picked });
+        }}>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
+          {Object.entries(CATEGORIES).map(([k, [label, emoji]]) => <option key={k} value={k}>{emoji} {label}</option>)}</select></label>
         <label>Minutes<input type="number" inputMode="numeric" min={1} max={600} value={value.minutes || ""}
           onInput={(e) => set({ minutes: Number(e.currentTarget.value) })} /></label>
       </div>
@@ -135,15 +140,15 @@ function ChoreFields({ value, onChange, lockPoints }: { value: Draft; onChange: 
 }
 const valid = (d: Draft) => d.title.trim() && Number.isInteger(d.minutes) && d.minutes >= 1 && d.minutes <= 600;
 
-function DraftSheet({ items: initial, scoring, onClose, onSaved }:
-  { items: Draft[]; scoring: string | null; onClose: () => void; onSaved: () => Promise<void> }) {
+function DraftSheet({ items: initial, scoring, categories, onClose, onSaved }:
+  { items: Draft[]; categories: CustomCategory[]; scoring: string | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const [items, setItems] = useState(initial);
   const { busy, error, run } = useAction();
   const sum = items.reduce((n, i) => n + i.points, 0);
   const save = () => run(async () => {
     await rpc("log_chores", {
       p_scoring: scoring,
-      p_items: items.map(({ title, category, minutes, points, ai_index }) => ({ title, category, minutes, points, ai_index })),
+      p_items: items.map(({ title, category, custom_id, minutes, points, ai_index }) => ({ title, category, custom_id, minutes, points, ai_index })),
     });
     await onSaved();
   });
@@ -151,7 +156,7 @@ function DraftSheet({ items: initial, scoring, onClose, onSaved }:
     <Sheet title={scoring ? "The referee says" : "Enter it yourself"} onClose={onClose}>
       {items.map((item, i) => <fieldset key={item.ai_index ?? 0}>
         {item.reason && <p class="reason">{item.reason}</p>}
-        <ChoreFields value={item} onChange={(d) => setItems(items.map((x, j) => (j === i ? d : x)))} />
+        <ChoreFields categories={categories} value={item} onChange={(d) => setItems(items.map((x, j) => (j === i ? d : x)))} />
         {item.aiPoints !== undefined && item.points > item.aiPoints &&
           <p class="hint">Your partner will see you raised this from {item.aiPoints}.</p>}
         {items.length > 1 && <button class="quiet" onClick={() => setItems(items.filter((_, j) => j !== i))}>Leave this one out</button>}
@@ -165,7 +170,9 @@ function DraftSheet({ items: initial, scoring, onClose, onSaved }:
 function ChoreSheet({ chore: c, state, onClose, onSaved }:
   { chore: Chore; state: State; onClose: () => void; onSaved: () => Promise<void> }) {
   const mine = c.slot === state.me;
-  const [draft, setDraft] = useState<Draft>(c);
+  const [draft, setDraft] = useState<Draft>({ ...c, custom_id: c.custom?.id });
+  // A removed category stays selectable on the chores that already use it.
+  const categories = c.custom && !state.categories.some((k) => k.id === c.custom!.id) ? [c.custom, ...state.categories] : state.categories;
   const [offer, setOffer] = useState(Math.max(1, Math.min(c.points - 1, c.ai_points ?? Math.round(c.points * 0.7))));
   const { busy, error, run } = useAction();
   const act = (name: string, args: object = {}) => run(async () => { await rpc(name, { p_id: c.id, ...args }); await onSaved(); });
@@ -181,10 +188,10 @@ function ChoreSheet({ chore: c, state, onClose, onSaved }:
     </Sheet>;
   }
   if (mine) return <Sheet title="Edit chore" onClose={onClose}>
-    <ChoreFields value={draft} onChange={setDraft} lockPoints={c.challenge_state !== null} />
+    <ChoreFields categories={categories} value={draft} onChange={setDraft} lockPoints={c.challenge_state !== null} />
     <ErrorNote text={error} />
     <button class="primary" disabled={busy || !valid(draft)} onClick={() => act("edit_chore",
-      { p_title: draft.title, p_category: draft.category, p_minutes: draft.minutes, p_points: draft.points })}>Save changes</button>
+      { p_title: draft.title, p_category: draft.category, p_custom: draft.custom_id ?? null, p_minutes: draft.minutes, p_points: draft.points })}>Save changes</button>
     <button class="quiet danger" disabled={busy} onClick={() => act("delete_chore")}>Delete chore</button>
   </Sheet>;
   return <Sheet title={c.title} onClose={onClose}>

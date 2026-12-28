@@ -39,9 +39,9 @@ function Main() {
   useEffect(() => {
     if (!configured) return;
     refresh();
-    onResume(refresh);
+    const stop = onResume(refresh);
     const timer = setInterval(() => document.visibilityState === "visible" && refresh(), 10_000);
-    return () => clearInterval(timer);
+    return () => { stop(); clearInterval(timer); };
   }, []);
 
   const last = state?.history[0];

@@ -139,6 +139,25 @@ test("changing the crowning day moves this week's end", async () => {
   assert.match(local, /Friday.*18:30/);
 });
 
+test("a household can make, use and remove its own categories", async () => {
+  await as(ken, "add_category", { p_name: " Coding ", p_emoji: "💻" });
+  await assert.rejects(as(ann, "add_category", { p_name: "coding", p_emoji: "🎨" }), /CATEGORY_EXISTS/);
+  const [coding] = (await as(ann, "get_state")).categories;
+  assert.equal(coding.name, "Coding");
+  assert.equal((await as(ann, "begin_scoring", { p_input: "built an app" })).categories[0].id, coding.id);
+  await as(ann, "log_chores", { p_items: [{ ...chore(50, "App"), custom_id: coding.id }, chore(5, "Dust")] });
+  await assert.rejects(as(ann, "log_chores", { p_items: [{ ...chore(5), custom_id: randomUUID() }] }), /BAD_CATEGORY/);
+  await as(ken, "remove_category", { p_id: coding.id });
+  let s = await as(ken, "get_state");
+  assert.deepEqual(s.categories, []);
+  const app = s.chores.find((c) => c.title === "App");
+  assert.deepEqual([app.custom.name, app.category], ["Coding", "CLEANING"], "logged chores keep the name");
+  assert.equal(s.chores.find((c) => c.title === "Dust").custom, null);
+  await as(ann, "edit_chore", { p_id: app.id, p_title: "App", p_category: "PETS", p_minutes: 5, p_points: 50 });
+  assert.equal((await as(ken, "get_state")).chores.find((c) => c.id === app.id).custom, null);
+  await as(ken, "add_category", { p_name: "Coding", p_emoji: "🎨" });
+});
+
 test("Home Assistant can read the score with its token only", async () => {
   await log(ann, 12);
   const { household } = await as(ken, "get_state");

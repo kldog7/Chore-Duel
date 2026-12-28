@@ -10,15 +10,21 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const Result = z.object({
+type Custom = { id: string; name: string };
+const BUILT_IN = ["CLEANING", "KITCHEN", "LAUNDRY", "PETS", "YARD", "MAINTENANCE", "ERRANDS"];
+const customKey = (c: Custom) => `custom: ${c.name}`;
+
+const resultFor = (custom: Custom[]) => z.object({
   chores: z.array(z.object({
     title: z.string().describe("Clean 2 to 5 word title"),
-    category: z.enum(["CLEANING", "KITCHEN", "LAUNDRY", "PETS", "YARD", "MAINTENANCE", "ERRANDS"]),
+    category: z.enum([...BUILT_IN, ...custom.map(customKey)]),
     minutes: z.number().describe("Stated or realistic duration, 1 to 600"),
     points: z.number().describe("Effort score, 1 to 100"),
     reason: z.string().describe("One witty sentence, at most 18 words, on why it earned that score"),
   })),
 });
+
+type Result = ReturnType<typeof resultFor>;
 
 const RUBRIC = `You are the fair, playful referee of Chore Duel, a weekly household chore contest between two partners. Turn a plain description of finished chores into scored entries. Similar chores must earn similar points week to week.
 
@@ -39,13 +45,14 @@ Rules:
 - The players decide what counts. Score any work or effort they describe, including building an app, computer work, admin, study, DIY, childcare and looking after someone. Never reject something for not being a traditional chore.
 - For vague or long stretches, make a sensible guess: "all day" is about 480 minutes and scores 91-100. When one stretch covers several projects, make one entry for each and share the time between them.
 - MAINTENANCE covers repairs, building, apps, computer work and other projects. ERRANDS covers admin and anything that fits nowhere else.
+- Categories that start with "custom:" were made by this household. When one fits a chore, choose it over a built-in one.
 - Return an empty list only when the text describes no activity at all, such as random letters.
 - Use Australian English.`;
 
 // Tried in order. Both are on Google's free tier, each with its own daily allowance.
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 
-async function askGemini(apiKey: string, prompt: string) {
+async function askGemini(apiKey: string, prompt: string, schema: Result) {
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 25_000 } });
   for (const [i, model] of GEMINI_MODELS.entries()) {
     try {
@@ -55,10 +62,10 @@ async function askGemini(apiKey: string, prompt: string) {
         config: {
           systemInstruction: RUBRIC,
           responseMimeType: "application/json",
-          responseJsonSchema: z.toJSONSchema(Result),
+          responseJsonSchema: z.toJSONSchema(schema),
         },
       });
-      return Result.parse(JSON.parse(res.text ?? ""));
+      return schema.parse(JSON.parse(res.text ?? ""));
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
       if ([400, 401, 403].includes(status) && /api.?key|permission/i.test(String(e))) throw new ScoreError(503, "AI_KEY_REJECTED");
@@ -69,14 +76,14 @@ async function askGemini(apiKey: string, prompt: string) {
   throw new Error("No model configured");
 }
 
-async function askClaude(prompt: string) {
+async function askClaude(prompt: string, schema: Result) {
   const client = new Anthropic({ timeout: 40_000, maxRetries: 1 });
   try {
     const message = await client.messages.parse({
       model: "claude-haiku-5-5",
       max_tokens: 16000,
       system: RUBRIC,
-      output_config: { effort: "low", format: zodOutputFormat(Result) },
+      output_config: { effort: "low", format: zodOutputFormat(schema) },
       messages: [{ role: "user", content: prompt }],
     });
     if (message.stop_reason !== "end_turn" || !message.parsed_output) throw new Error(`No usable output: ${message.stop_reason}`);
@@ -88,14 +95,14 @@ async function askClaude(prompt: string) {
 }
 
 /** Claude goes first when it has a key. If both are set up, Gemini covers for it. */
-async function ask(geminiKey: string | undefined, claudeKey: string | undefined, prompt: string) {
-  if (!claudeKey) return await askGemini(geminiKey!, prompt);
+async function ask(geminiKey: string | undefined, claudeKey: string | undefined, prompt: string, schema: Result) {
+  if (!claudeKey) return await askGemini(geminiKey!, prompt, schema);
   try {
-    return await askClaude(prompt);
+    return await askClaude(prompt, schema);
   } catch (e) {
     if (!geminiKey) throw e;
     console.error("Claude failed, trying Gemini", e);
-    return await askGemini(geminiKey, prompt);
+    return await askGemini(geminiKey, prompt, schema);
   }
 }
 
@@ -132,11 +139,14 @@ export async function handler(req: Request): Promise<Response> {
 
     const prompt = `Recent scores in this household:\n${JSON.stringify(scoring.recent)}\n\n` +
       `Description of finished chores:\n${JSON.stringify(String(text))}`;
-    const result = await ask(geminiKey, claudeKey, prompt);
+    const custom: Custom[] = scoring.categories;
+    const result = await ask(geminiKey, claudeKey, prompt, resultFor(custom));
 
     const chores = result.chores.slice(0, 12).map((c) => ({
       title: c.title.trim().slice(0, 80) || "Chore",
-      category: c.category,
+      // A custom category travels as an id, with a built-in one for apps that don't know about it.
+      category: BUILT_IN.includes(c.category) ? c.category : "ERRANDS",
+      custom_id: custom.find((k) => customKey(k) === c.category)?.id ?? null,
       minutes: clamp(c.minutes, 600),
       points: clamp(c.points, 100),
       reason: c.reason.trim().slice(0, 200),

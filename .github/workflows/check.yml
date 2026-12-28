@@ -71,7 +71,8 @@ jobs:
           token=$(curl -s -XPOST localhost:54321/auth/v1/signup -d '{}' | jq -r .access_token)
           curl -s -XPOST localhost:54321/rest/v1/rpc/create_household -H "Authorization: Bearer $token" \
             -d '{"p_name":"Test","p_tz":"Australia/Adelaide","p_reset_dow":0,"p_reset_time":"20:00"}'
-          fail=0
+          curl -s -XPOST localhost:54321/rest/v1/rpc/add_category -H "Authorization: Bearer $token" -d '{"p_name":"Coding","p_emoji":"💻"}'
+          echo; fail=0
           while read -r text; do
             echo "> $text"
             jq -n --arg t "$text" '{text: $t}' | curl -s -XPOST localhost:8000 -H "Authorization: Bearer $token" -d @- | tee out | jq -c '.chores[]? // .'
@@ -81,4 +82,5 @@ jobs:
           did the dishes, took the bins out and mowed the lawn
           sorted out the car rego and rang the plumber
           TEXT
+          jq -n '{text: "spent two hours coding"}' | curl -s -XPOST localhost:8000 -H "Authorization: Bearer $token" -d @- | jq -ce '.chores[0] | select(.custom_id)' || fail=1
           exit $fail

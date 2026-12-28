@@ -9,6 +9,7 @@ A weekly chore contest for two. Type what you did, AI scores it, and on the day 
 
 - "Did the dishes, bins and mowed" becomes three scored chores. Change anything before you log it.
 - If you raise the AI's score, your partner sees it. Either of you can challenge the other's score once per chore.
+- Make your own categories in Settings. The AI uses them too.
 - Add at least three prizes and one is drawn and sealed for the week. A tie rolls it over to the next week.
 - The server crowns the winner on time, even if nobody has the app open.
 

@@ -20,8 +20,10 @@ export const CATEGORIES = {
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
+export interface CustomCategory { id: string; name: string; emoji: string }
+
 export interface Chore {
-  id: string; slot: Slot; title: string; category: Category; minutes: number; points: number;
+  id: string; slot: Slot; title: string; category: Category; custom: CustomCategory | null; minutes: number; points: number;
   ai_points: number | null; reason: string; challenge_points: number | null;
   challenge_state: "open" | "accepted" | "split" | null; created_at: string;
 }
@@ -38,10 +40,10 @@ export interface State {
   household: { join_code: string; ha_token: string; tz: string; reset_dow: number; reset_time: string };
   names: { A: string; B?: string };
   week: { number: number; starts_at: string; ends_at: string; sealed: boolean };
-  chores: Chore[]; prizes: Prize[]; history: PastWeek[];
+  categories: CustomCategory[]; chores: Chore[]; prizes: Prize[]; history: PastWeek[];
 }
 export interface Draft {
-  title: string; category: Category; minutes: number; points: number;
+  title: string; category: Category; custom_id?: string | null; minutes: number; points: number;
   reason?: string; aiPoints?: number; ai_index?: number;
 }
 
@@ -54,6 +56,9 @@ const MESSAGES: Record<string, string> = {
   CHALLENGED: "This score has already been challenged once.",
   CHALLENGE_TOO_HIGH: "Suggest fewer points than the current score.",
   EMPTY_WEEK: "Nobody has logged anything this week, so there's nothing to win yet.",
+  CATEGORY_EXISTS: "You already have a category with that name.",
+  TOO_MANY_CATEGORIES: "You can have up to 20 of your own categories. Remove one first.",
+  BAD_CATEGORY: "That category isn't available any more. Pick another one.",
   TOO_MANY_PRIZES: "The prize pool is full. Remove one first.",
   BAD_INPUT: "Describe your chores in 2 to 500 characters.",
   AI_LIMIT: "You've used today's AI scoring. You can still enter points yourself.",

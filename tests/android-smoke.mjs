@@ -60,7 +60,14 @@ try {
   const { rows: [{ join_code }] } = await db.query("select join_code from duel.households");
   await call(db, partner, "join_household", { p_code: join_code, p_name: "Agnieszka" });
   await until("the background check to be scheduled", () => adb("shell", "dumpsys", "jobscheduler").includes(`${APP}/androidx.work`));
-  await sleep(5000);
+  const notified = (text) => () => { const n = adb("shell", "dumpsys", "notification", "--noredact"); return n.includes(text) && n; };
+  await until("the partner to show up", () => inApp(`document.body.innerText.includes("Agnieszka")`));
+  await call(db, partner, "log_chores", { p_items: [{ title: "Fed the cat", category: "PETS", minutes: 5, points: 4 }] });
+  await until("an alert while the app is open", notified("Fed the cat, 4 points"));
+  await click("Settings"); await click("Send a test alert");
+  await until("the test alert", notified("Notifications work on this phone."));
+  console.log("Alerts work while the app is open");
+  await sleep(1000);
   adb("shell", "input", "keyevent", "KEYCODE_HOME");
   await sleep(2000);
 
