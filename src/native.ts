@@ -6,8 +6,18 @@ import { serverKey, serverUrl, type State } from "./api";
 
 export const isNative = Capacitor.isNativePlatform();
 
+// Android's web view can report the page as hidden while the app is in front, so on a
+// phone this goes by the app's own state instead.
+let active = true;
+if (isNative) App.addListener("appStateChange", (s) => { active = s.isActive; });
+export const isActive = () => (isNative ? active : document.visibilityState === "visible");
+
 export function onResume(run: () => void) {
-  const listener = () => { if (document.visibilityState === "visible") run(); };
+  if (isNative) {
+    const listener = App.addListener("appStateChange", (s) => { if (s.isActive) run(); });
+    return () => { listener.then((l) => l.remove()); };
+  }
+  const listener = () => { if (isActive()) run(); };
   document.addEventListener("visibilitychange", listener);
   return () => document.removeEventListener("visibilitychange", listener);
 }

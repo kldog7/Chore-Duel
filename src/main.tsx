@@ -2,7 +2,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { configured, rpc, signIn, type State } from "./api";
 import { Crowning, Duel } from "./duel";
-import { onBack, onResume, scheduleReminders, syncPartnerAlerts } from "./native";
+import { isActive, onBack, onResume, scheduleReminders, syncPartnerAlerts } from "./native";
 import { History, Prizes, Settings } from "./pages";
 import { Setup } from "./setup";
 import "@fontsource-variable/outfit";
@@ -40,7 +40,7 @@ function Main() {
     if (!configured) return;
     refresh();
     const stop = onResume(refresh);
-    const timer = setInterval(() => document.visibilityState === "visible" && refresh(), 10_000);
+    const timer = setInterval(() => isActive() && refresh(), 10_000);
     return () => { stop(); clearInterval(timer); };
   }, []);
 
