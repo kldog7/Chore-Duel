@@ -25,9 +25,8 @@ try {
   adb("install", "-r", process.env.APK);
   adb("shell", "pm", "grant", APP, "android.permission.POST_NOTIFICATIONS");
   adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`);
-  const pid = await until("the app to start", () => { try { return adb("shell", "pidof", APP).trim(); } catch { return ""; } });
-  await until("its web view", () => adb("shell", "cat", "/proc/net/unix").includes(`webview_devtools_remote_${pid}`));
-  adb("forward", "tcp:9222", `localabstract:webview_devtools_remote_${pid}`);
+  const socket = await until("its web view", () => adb("shell", "cat", "/proc/net/unix").match(/webview_devtools_remote_\d+/)?.[0]);
+  adb("forward", "tcp:9222", `localabstract:${socket}`);
   const browser = await chromium.connectOverCDP("http://localhost:9222");
   const page = await until("the page", () => browser.contexts()[0]?.pages()[0]);
   await page.getByText("Start a household").click();
@@ -59,9 +58,12 @@ try {
   assert.match(seen, /Mopped the kitchen, 30 points/);
   adb("shell", "cmd", "statusbar", "expand-notifications"); await sleep(2500); shot("2-notification");
   console.log("The notification arrived");
+} catch (e) {
+  shot("failed");
+  console.log(adb("logcat", "-d").split("\n").filter((l) => /AndroidRuntime|choreduel|Capacitor|chromium|WM-|partner-alerts/.test(l)).slice(-120).join("\n"));
+  console.log(adb("shell", "dumpsys", "activity", "activities").split("\n").filter((l) => /Resumed/.test(l)).join("\n"));
+  throw e;
 } finally {
-  shot("last");
-  writeFileSync("shots/logcat.txt", adb("logcat", "-d", "-t", "3000"));
   server.close(); server.closeAllConnections(); await db.end();
 }
 process.exit(0);
