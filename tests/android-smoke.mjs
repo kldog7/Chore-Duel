@@ -60,8 +60,8 @@ try {
   console.log("The notification arrived");
 } catch (e) {
   shot("failed");
-  console.log(adb("logcat", "-d").split("\n").filter((l) => /AndroidRuntime|choreduel|Capacitor|chromium|WM-|partner-alerts/.test(l)).slice(-120).join("\n"));
-  console.log(adb("shell", "dumpsys", "activity", "activities").split("\n").filter((l) => /Resumed/.test(l)).join("\n"));
+  console.log("Crashes:", adb("logcat", "-b", "crash", "-d"));
+  console.log(adb("logcat", "-d").split("\n").filter((l) => /Capacitor|partner-alerts/.test(l)).slice(-60).join("\n"));
   throw e;
 } finally {
   server.close(); server.closeAllConnections(); await db.end();

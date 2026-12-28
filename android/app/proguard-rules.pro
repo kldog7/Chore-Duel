@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# WorkManager opens its database by reflection, so R8 can't see that the constructor is used.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
