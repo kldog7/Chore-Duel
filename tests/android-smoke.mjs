@@ -5,7 +5,6 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { chromium } from "playwright-core";
 import { call, freshDatabase, serve } from "./local-server.mjs";
 
 const APP = "au.choreduel.app";
@@ -14,6 +13,18 @@ const shot = (name) => writeFileSync(`shots/${name}.png`, execFileSync("adb", ["
 async function until(what, check, tries = 40) {
   for (let i = 0; i < tries; i++) { const v = await check(); if (v) return v; await sleep(1500); }
   throw new Error(`Timed out waiting for ${what}`);
+}
+
+/** Playwright can't drive an app's web view, so this talks to its debugger directly. */
+async function connect(url) {
+  const socket = new WebSocket(url.replace(/\/\/[^/]+/, "//localhost:9222"));
+  await new Promise((ok, no) => { socket.onopen = ok; socket.onerror = no; });
+  let id = 0; const waiting = new Map();
+  socket.onmessage = (m) => { const r = JSON.parse(m.data); waiting.get(r.id)?.(r.result?.result?.value); };
+  return (expression) => new Promise((ok) => {
+    waiting.set(++id, ok);
+    socket.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, returnByValue: true } }));
+  });
 }
 
 mkdirSync("shots", { recursive: true });
@@ -27,12 +38,18 @@ try {
   adb("shell", "am", "start", "-W", "-n", `${APP}/.MainActivity`);
   const socket = await until("its web view", () => adb("shell", "cat", "/proc/net/unix").match(/webview_devtools_remote_\d+/)?.[0]);
   adb("forward", "tcp:9222", `localabstract:${socket}`);
-  const browser = await chromium.connectOverCDP("http://localhost:9222");
-  const page = await until("the page", () => browser.contexts()[0]?.pages()[0]);
-  await page.getByText("Start a household").click();
-  await page.getByLabel("Your name").fill("Kenny");
-  await page.getByText("Start the duel").click();
-  await page.getByText("What did you get done, Kenny?").waitFor();
+  const page = await until("the page", async () => (await (await fetch("http://localhost:9222/json")).json()).find((t) => t.type === "page"));
+  const inApp = await connect(page.webSocketDebuggerUrl);
+  const click = (text) => until(`"${text}"`, () => inApp(`(() => {
+    const b = [...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)});
+    b?.click(); return Boolean(b); })()`));
+  await click("Start a household");
+  await until("the name box", () => inApp(`(() => {
+    const i = document.querySelector("input"); if (!i) return false;
+    i.value = "Kenny"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`));
+  await sleep(300);
+  await click("Start the duel");
+  await until("the scoreboard", () => inApp(`document.body.innerText.includes("What did you get done, Kenny?")`));
   await sleep(2000); shot("1-app");
 
   const partner = randomUUID();
@@ -40,7 +57,6 @@ try {
   await call(db, partner, "join_household", { p_code: join_code, p_name: "Agnieszka" });
   await until("the background check to be scheduled", () => adb("shell", "dumpsys", "jobscheduler").includes(`${APP}/androidx.work`));
   await sleep(5000);
-  await browser.close();
   adb("shell", "input", "keyevent", "KEYCODE_HOME");
   await sleep(2000);
 
