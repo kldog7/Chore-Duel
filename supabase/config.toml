@@ -1,0 +1,5 @@
+project_id = "chore-duel"
+
+# The function forwards the caller's token to the database, which checks it.
+[functions.score]
+verify_jwt = false

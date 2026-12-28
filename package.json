@@ -1,0 +1,35 @@
+{
+  "name": "chore-duel",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.mjs",
+    "test:server": "node tests/local-server.mjs",
+    "android": "npm run build && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/share": "^9.0.3",
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

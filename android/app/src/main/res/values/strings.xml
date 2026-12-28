@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Chore Duel</string>
+    <string name="title_activity_main">Chore Duel</string>
+    <string name="package_name">au.choreduel.app</string>
+    <string name="custom_url_scheme">au.choreduel.app</string>
+</resources>

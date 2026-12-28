@@ -1,0 +1,66 @@
+name: Build and release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+
+concurrency: release
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Test the rules
+        run: npm test
+        env: { DATABASE_URL: "postgres://postgres:test@localhost:5432/postgres" }
+
+      - name: Look for the setup secrets
+        id: setup
+        env:
+          A: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          B: ${{ secrets.SUPABASE_PROJECT_REF }}
+          C: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [[ -n $A && -n $B && -n $C ]]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Secrets are missing, so this only checks that the app builds. See SETUP.md."; fi
+
+      - name: Set up the server
+        if: steps.setup.outputs.ready
+        run: scripts/deploy.sh
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+      - run: npm run android
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+        env: { VERSION_CODE: "${{ github.run_number }}" }
+
+      - name: Publish the APK
+        if: steps.setup.outputs.ready
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk chore-duel.apk
+          gh release create "v1.0.${{ github.run_number }}" chore-duel.apk --target "$GITHUB_SHA" \
+            --title "Chore Duel 1.0.${{ github.run_number }}" \
+            --notes "Open this page on your Android phone, tap **chore-duel.apk**, then open the download to install or update."
+        env: { GH_TOKEN: "${{ github.token }}" }
