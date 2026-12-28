@@ -84,9 +84,9 @@ try {
       try { runs.push(args.slice(3).join(" ") + ": " + adb(...args).trim()); } catch (e) { runs.push(String(e.stderr || e.message).trim()); }
     }
     const text = adb("shell", "dumpsys", "notification", "--noredact");
-    return text.includes("Agnieszka logged a chore") && text;
+    return text.includes("Mopped the kitchen, 30 points") && text;
   });
-  assert.match(seen, /Mopped the kitchen, 30 points/);
+  assert.match(seen, /Agnieszka logged a chore/);
   adb("shell", "cmd", "statusbar", "expand-notifications"); await sleep(2500); shot("2-notification");
   console.log("The notification arrived");
 } catch (e) {
