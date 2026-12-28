@@ -68,12 +68,10 @@ export async function handler(req: Request): Promise<Response> {
     const scoring = await rpc("begin_scoring", { p_input: String(text ?? "") });
 
     const client = new Anthropic({ timeout: 40_000, maxRetries: 1 });
-    const message = await client.beta.messages.parse({
-      model: Deno.env.get("AI_MODEL") || "claude-opus-5-6",
+    const message = await client.messages.parse({
+      model: Deno.env.get("AI_MODEL") || "claude-haiku-5-5",
       max_tokens: 16000,
       system: RUBRIC,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low", format: zodOutputFormat(Result) },
       messages: [{
         role: "user",

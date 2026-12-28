@@ -40,4 +40,4 @@ Then open [Build and release](https://github.com/kldog7/Chore-Duel/actions/workf
 - **Quiet spells:** Supabase pauses free projects after about a week with little activity. It emails you first, and you can restore the project from its dashboard.
 - **Don't delete the Supabase project.** It holds your history and the key that lets new versions install over old ones.
 - **AI limit:** the server stops at 60 scorings a day. You can always enter points yourself.
-- **Cheaper AI:** add an Edge Function secret named `AI_MODEL` in Supabase with another Claude model's ID.
+- **AI model:** scoring uses Claude Haiku 5.5, which costs a small fraction of a cent each time. To try another, add an Edge Function secret named `AI_MODEL` in Supabase with that Claude model's ID.
