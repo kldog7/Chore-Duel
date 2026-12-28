@@ -202,3 +202,36 @@ test("a phone hears about its partner's chores only, and once", async () => {
   await as(randomUUID(), "join_household", { p_code: household.join_code, p_name: "", p_seat: "A" });
   await assert.rejects(as(null, "partner_alerts", { p_token: token }), /BAD_TOKEN/);
 });
+
+test("logging chores nudges only the partner's phone, once, and never blocks the log", async () => {
+  const phone = "ann-phone-push-address-1";
+  const { alert_token } = await as(ann, "get_state");
+  const posts = async () => (await db.query("select body from net.posts")).rows.map((r) => r.body.ticket);
+  await as(null, "set_push_token", { p_token: alert_token, p_push: phone });
+  await assert.rejects(as(null, "set_push_token", { p_token: randomUUID(), p_push: phone }), /BAD_TOKEN/);
+  await log(ken, 5);
+  assert.equal((await db.query("select 1 from duel.pushes")).rowCount, 0);  // push isn't set up
+
+  await db.query("update duel.config set push_url = 'http://push'");
+  await log(ken, 5);  // no net extension here yet, and the chore is still saved
+  assert.equal((await as(ken, "get_state")).chores.length, 2);
+
+  await db.query(`create schema net; create table net.posts (body jsonb);
+    create function net.http_post(url text, body jsonb, timeout_milliseconds int) returns bigint
+      language sql as 'insert into net.posts values (body); select 1::bigint'`);
+  try {
+    await log(ken, 5, 6);
+    await log(ann, 7);  // Ken has no push address
+    const [ticket, ...rest] = await posts();
+    assert.equal(rest.length, 0);
+    await assert.rejects(as(ken, "take_push", { p_ticket: ticket }), /permission denied/);
+    assert.equal(await as(null, "take_push", { p_ticket: ticket }), phone);
+    assert.equal(await as(null, "take_push", { p_ticket: ticket }), null);
+
+    await as(null, "forget_push_token", { p_push: phone });
+    await log(ken, 5);
+    assert.equal((await posts()).length, 1);
+  } finally {
+    await db.query("drop schema net cascade; update duel.config set push_url = null");
+  }
+});

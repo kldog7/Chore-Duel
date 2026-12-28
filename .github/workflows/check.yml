@@ -21,6 +21,8 @@ jobs:
       VITE_SUPABASE_KEY: test
       KEYSTORE_FILE: /tmp/check.jks
       KEYSTORE_PASSWORD: check-only
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,10 +35,18 @@ jobs:
           keytool -genkeypair -keystore $KEYSTORE_FILE -storetype PKCS12 -alias choreduel -keyalg RSA -validity 9 -dname CN=check -storepass $KEYSTORE_PASSWORD
           jq '.android.webContentsDebuggingEnabled = true' capacitor.config.json > c && mv c capacitor.config.json
           sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+          if [[ -n $GOOGLE_SERVICES_JSON ]]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; fi
           npm run android && cd android && ./gradlew --no-daemon assembleRelease
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Start the push function, if Firebase is set up
+        if: env.GOOGLE_SERVICES_JSON && env.FCM_SERVICE_ACCOUNT
+        run: |
+          export SUPABASE_URL=http://localhost:54321 APP_KEY=test DENO_NO_PACKAGE_JSON=1
+          export FCM_SERVICE_ACCOUNT_B64=$(base64 -w0 <<< "$FCM_SERVICE_ACCOUNT")
+          nohup npx --yes deno@2.9.10 run -A --node-modules-dir=none supabase/functions/push/index.ts > push.log 2>&1 &
+          echo "PUSH=http://localhost:8000" >> "$GITHUB_ENV"
       - uses: reactivecircus/android-emulator-runner@v2
         env: { LOG: 1, APK: android/app/build/outputs/apk/release/app-release.apk }
         with:
@@ -44,6 +54,8 @@ jobs:
           target: google_apis
           arch: x86_64
           script: node tests/android-smoke.mjs
+      - if: always() && env.PUSH
+        run: cat push.log
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: shots, path: shots }

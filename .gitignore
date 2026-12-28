@@ -6,3 +6,4 @@ dist
 *.keystore
 supabase/.temp
 shots
+google-services.json

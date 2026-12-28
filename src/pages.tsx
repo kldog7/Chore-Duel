@@ -112,7 +112,7 @@ function Categories({ state, refresh }: Props) {
 }
 
 function Notifications() {
-  const [status, setStatus] = useState<{ allowed: boolean; checked: number } | null>(null);
+  const [status, setStatus] = useState<{ allowed: boolean; instant: boolean; checked: number } | null>(null);
   const { busy, error, run } = useAction();
   const load = () => alertStatus().then(setStatus, () => {});
   useEffect(() => { load(); return onResume(load); }, []);
@@ -122,8 +122,8 @@ function Notifications() {
       <h2>Notifications</h2>
       {status.allowed ? <>
         <p>On for this phone. You'll hear about your partner's chores, not your own.</p>
-        <p class="hint">Quick while the app is open. When it's closed, this phone looks about every 15 minutes{status.checked
-          ? `, last at ${new Date(status.checked).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })}` : ""}.</p>
+        {status.instant ? <p class="hint">Alerts arrive straight away, even when the app is closed.</p> : <p class="hint">Quick while the app is open. When it's closed, this phone looks about every 15 minutes{status.checked
+          ? `, last at ${new Date(status.checked).toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" })}` : ""}.</p>}
         <ErrorNote text={error} />
         <button class="secondary" disabled={busy} onClick={() => run(testAlert)}>Send a test alert</button>
       </> : <>

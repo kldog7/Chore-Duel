@@ -74,6 +74,25 @@ try {
   adb("shell", "input", "keyevent", "KEYCODE_HOME");
   await sleep(2000);
 
+  if (process.env.PUSH) {
+    const member = async () => (await db.query("select push_token from duel.members where name = 'Kenny'")).rows[0].push_token;
+    await until("the phone to register for push", member);
+    await db.query(`create schema net; create table net.posts (body jsonb);
+      create function net.http_post(url text, body jsonb, timeout_milliseconds int) returns bigint
+        language sql as 'insert into net.posts values (body); select 1::bigint';
+      update duel.config set push_url = 'http://push'`);
+    adb("shell", "am", "kill", APP);  // what Android does to an app nobody is using
+    await until("the app to be gone", () => { try { return !adb("shell", "pidof", APP).trim(); } catch { return true; } });
+    await call(db, partner, "log_chores", { p_items: [{ title: "Walked the dog", category: "PETS", minutes: 30, points: 25 }] });
+    const { rows: [{ body }] } = await db.query("select body from net.posts");
+    const start = Date.now();
+    const sent = await fetch(process.env.PUSH, { method: "POST", body: JSON.stringify(body) });
+    console.log("Push function said:", sent.status, await sent.text());
+    await until("the instant alert", notified("Walked the dog, 25 points"));
+    console.log(`An instant alert reached the closed app in ${((Date.now() - start) / 1000).toFixed(1)} s`);
+    await db.query("update duel.config set push_url = null");
+  } else console.log("Firebase isn't set up, so instant alerts weren't tried");
+
   await call(db, partner, "log_chores", { p_items: [{ title: "Mopped the kitchen", category: "KITCHEN", minutes: 25, points: 30 }] });
   const later = Math.floor(Date.now() / 1000) + 20 * 60;  // skip the 15 minute wait
   adb("shell", "settings", "put", "global", "auto_time", "0");

@@ -44,42 +44,60 @@ public class PartnerAlertsWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
-        SharedPreferences prefs = prefs(getApplicationContext());
+        check(getApplicationContext());
+        return Result.success();
+    }
+
+    /** Runs one check at a time, so a push and the regular check don't report the same chore twice. */
+    static synchronized void check(Context context) {
+        SharedPreferences prefs = prefs(context);
         String token = prefs.getString("token", null);
-        if (token == null) return Result.success();
+        if (token == null) return;
         try {
-            JSONObject args = new JSONObject().put("p_token", token);
             String since = prefs.getString("since", null);
-            args.put("p_after", since == null ? JSONObject.NULL : since);
-
-            HttpURLConnection http = (HttpURLConnection) new URL(
-                prefs.getString("url", "") + "/rest/v1/rpc/partner_alerts"
-            ).openConnection();
-            http.setConnectTimeout(15_000);
-            http.setReadTimeout(15_000);
-            http.setRequestMethod("POST");
-            http.setRequestProperty("Content-Type", "application/json");
-            http.setRequestProperty("apikey", prefs.getString("key", ""));
-            http.setDoOutput(true);
-            try (OutputStream out = http.getOutputStream()) {
-                out.write(args.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            int status = http.getResponseCode();
-            String body = read(status < 400 ? http.getInputStream() : http.getErrorStream());
-            if (body.contains("BAD_TOKEN")) { // this player has moved to another phone
+            Reply reply = post(prefs, "partner_alerts",
+                new JSONObject().put("p_token", token).put("p_after", since == null ? JSONObject.NULL : since));
+            if (reply.body.contains("BAD_TOKEN")) { // this player has moved to another phone
                 prefs.edit().clear().apply();
-                WorkManager.getInstance(getApplicationContext()).cancelUniqueWork(NAME);
-                return Result.success();
+                WorkManager.getInstance(context).cancelUniqueWork(NAME);
+                return;
             }
-            if (status != 200) throw new IOException("HTTP " + status);
+            if (reply.status != 200) throw new IOException("HTTP " + reply.status);
 
-            JSONObject reply = new JSONObject(body);
-            show(getApplicationContext(), reply.getJSONArray("alerts"));
-            prefs.edit().putString("since", reply.getString("now")).putLong("checked", System.currentTimeMillis()).apply();
+            JSONObject news = new JSONObject(reply.body);
+            show(context, news.getJSONArray("alerts"));
+            prefs.edit().putString("since", news.getString("now")).putLong("checked", System.currentTimeMillis()).apply();
         } catch (IOException | JSONException e) {
             Log.w(NAME, "Check failed, will look again next time", e);
         }
-        return Result.success();
+    }
+
+    static class Reply {
+        final int status;
+        final String body;
+
+        Reply(int status, String body) {
+            this.status = status;
+            this.body = body;
+        }
+    }
+
+    /** Calls one of the server's functions. */
+    static Reply post(SharedPreferences prefs, String function, JSONObject args) throws IOException {
+        HttpURLConnection http = (HttpURLConnection) new URL(
+            prefs.getString("url", "") + "/rest/v1/rpc/" + function
+        ).openConnection();
+        http.setConnectTimeout(8_000);
+        http.setReadTimeout(8_000);
+        http.setRequestMethod("POST");
+        http.setRequestProperty("Content-Type", "application/json");
+        http.setRequestProperty("apikey", prefs.getString("key", ""));
+        http.setDoOutput(true);
+        try (OutputStream out = http.getOutputStream()) {
+            out.write(args.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int status = http.getResponseCode();
+        return new Reply(status, read(status < 400 ? http.getInputStream() : http.getErrorStream()));
     }
 
     static void show(Context context, JSONArray alerts) throws JSONException {

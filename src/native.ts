@@ -49,7 +49,7 @@ export async function scheduleReminders(state: State) {
 
 interface PartnerAlerts {
   show(options: { alerts: { id: string; title: string; body: string }[] }): Promise<void>;
-  status(): Promise<{ allowed: boolean; checked: number }>;
+  status(): Promise<{ allowed: boolean; instant: boolean; checked: number }>;
   openSettings(): Promise<void>;
   configure(options: { url: string; key: string; token: string; seenUntil: string }): Promise<void>;
 }

@@ -41,6 +41,7 @@ public class PartnerAlertsPlugin extends Plugin {
                 .enqueueUniquePeriodicWork(PartnerAlertsWorker.NAME, ExistingPeriodicWorkPolicy.KEEP, work);
             scheduled = true;
         }
+        PushService.register(getContext());
         call.resolve();
     }
 
@@ -58,6 +59,7 @@ public class PartnerAlertsPlugin extends Plugin {
     public void status(PluginCall call) {
         call.resolve(new JSObject()
             .put("allowed", NotificationManagerCompat.from(getContext()).areNotificationsEnabled())
+            .put("instant", PushService.ready(getContext()))
             .put("checked", PartnerAlertsWorker.prefs(getContext()).getLong("checked", 0)));
     }
 

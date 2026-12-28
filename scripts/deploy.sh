@@ -30,6 +30,25 @@ echo "App address"
 key=$(api GET api-keys | jq -r '([.[] | select(.type == "publishable")] + [.[] | select(.name == "anon")])[0].api_key // empty')
 [[ -n $key ]] || { echo "::error::No publishable API key found in the Supabase project."; exit 1; }
 
+# Both Firebase files are needed. Without them the app falls back to looking every 15 minutes.
+echo "Instant alerts"
+if [[ -n ${GOOGLE_SERVICES_JSON:-} && -n ${FCM_SERVICE_ACCOUNT:-} ]]; then
+  jq -e '[.client[].client_info.android_client_info.package_name] | index("au.choreduel.app") != null' <<< "$GOOGLE_SERVICES_JSON" > /dev/null \
+    || { echo "::error::GOOGLE_SERVICES_JSON should be the whole google-services.json file for au.choreduel.app."; exit 1; }
+  jq -e '.private_key and .client_email and .project_id' <<< "$FCM_SERVICE_ACCOUNT" > /dev/null \
+    || { echo "::error::FCM_SERVICE_ACCOUNT should be the whole private key file from Firebase."; exit 1; }
+  [[ $(jq -r .project_info.project_id <<< "$GOOGLE_SERVICES_JSON") == $(jq -r .project_id <<< "$FCM_SERVICE_ACCOUNT") ]] \
+    || { echo "::error::The two Firebase files come from different projects."; exit 1; }
+  printf 'FCM_SERVICE_ACCOUNT_B64=%s\nAPP_KEY=%s\n' "$(base64 -w0 <<< "$FCM_SERVICE_ACCOUNT")" "$key" > "$RUNNER_TEMP/push.env"
+  supabase secrets set --remote="$SUPABASE_PROJECT_REF" --env-file "$RUNNER_TEMP/push.env" --yes
+  supabase functions deploy push --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+  sql "update duel.config set push_url = 'https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/push'" > /dev/null
+  printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+else
+  echo "::notice::Firebase isn't set up, so alerts are checked every 15 minutes. See SETUP.md."
+  sql "update duel.config set push_url = null" > /dev/null
+fi
+
 # Android only installs an update signed with the same key as the app it replaces.
 # The key is made once and kept in a private database table.
 echo "Signing key"
